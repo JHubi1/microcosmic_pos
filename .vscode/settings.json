@@ -1,0 +1,13 @@
+{
+    "yaml.disableSchemaDetection": [
+        "**/.github/workflows/*.yml",
+        "**/.github/workflows/*.yaml",
+        "**/.gitea/workflows/*.yml",
+        "**/.gitea/workflows/*.yaml",
+        "**/.forgejo/workflows/*.yml",
+        "**/.forgejo/workflows/*.yaml"
+    ],
+    "yaml.schemas": {
+        "file:///c%3A/Users/jakob/Documents/GitHub/microcosmic_pos/bin/assets/schemas/products.schema.json": "file:///c%3A/Users/jakob/Documents/GitHub/microcosmic_pos/bin/data/products.yaml"
+    }
+}

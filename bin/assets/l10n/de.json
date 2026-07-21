@@ -1,0 +1,41 @@
+{
+    "microcosmicPOS": "MicrocosmicPOS",
+
+    "assetIntegrityCheckFailedPleaseRevertChangesOrContactAnAdministrator": "Asset Integrity Check fehlgeschlagen, bitte Änderungen zurücksetzen oder einen Administrator kontaktieren.",
+    "programIsNotOpenedInAnInteractiveTerminalPleaseContactAnAdministrator": "Programm ist nicht in einem interaktiven Terminal geöffnet, bitte kontaktieren Sie einen Administrator.",
+    "failedToLoadProductsPleaseContactAnAdministrator": "Fehler beim Laden der Produkte, bitte kontaktieren Sie einen Administrator.",
+    "sessionInfo": "Sitzungsinformationen",
+    "receipt": "Beleg",
+    "receiptPreview": "Belegvorschau",
+
+    "serialNumber": "Lfd Nr:",
+    "issue": "Ausgabe:",
+    "notAvailable": "k.A.",
+    "totalIn": "Endbetrag in",
+    "itemCount": "Artikel",
+    "selectProducts": "Produkte auswählen:",
+    "noResults": "Keine Ergebnisse gefunden.",
+    "selectionCancelled": "Auswahl abgebrochen, fortfahren...",
+    "noProductsSelected": "Keine Produkte ausgewählt, fortfahren...",
+    "unusuallyLargeNumber": "Ungewöhnlich hohe Anzahl ausgewählt, fortfahren?",
+    "confirmSelection": "Auswahl bestätigen?",
+    "generatingContent": "Inhalt wird generiert...",
+    "generationSuccessful": "Generierung erfolgreich,",
+    "printingSkippedDueToConfiguration": "Druck wegen Konfiguration übersprungen.",
+    "printing": "Drucken...",
+    "printingFailed": "Drucken fehlgeschlagen.",
+    "exitedWith": "beendet mit:",
+    "printingSuccessful": "Drucken erfolgreich.",
+
+    "pressEnterToContinue": "Drücken Sie die Eingabetaste, um fortzufahren...",
+    "continuingIn2Seconds": "Fortfahren in 2 Sekunden...",
+    "exitingMicrocosmicPOSGoodbye": "MicrocosmicPOS verlassen, auf Wiedersehen.",
+
+    "confirmationOptionYes": "j",
+    "confirmationOptionNo": "n",
+    "confirmationOptionYesLong": "ja",
+    "confirmationOptionNoLong": "nein",
+    "confirmationOptionYesVariants": "j,ja,y,yes",
+    "confirmationOptionNoVariants": "n,nein,no",
+    "confirmationNoTerminalDetectedUsingFallback": "Kein Terminal erkannt, verwende Alternativwert"
+}

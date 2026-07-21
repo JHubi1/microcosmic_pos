@@ -1,0 +1,45 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Config Schema",
+    "type": "object",
+    "properties": {
+        "$schema": {
+            "type": "string"
+        },
+        "host": {
+            "type": "string",
+            "description": "The host used to connect to the printer. It will be contacted by `lpr` command.",
+            "default": "localhost:631"
+        },
+        "printer": {
+            "type": "string",
+            "description": "The name of the printer to use. It will be passed to `lpr` command.",
+            "default": "EPSON-TM-T88V"
+        },
+        "pageHeight": {
+            "type": "number",
+            "description": "Height of the receipt page in centimeters. The default of 100 cm should be sufficient for most use cases, "
+        },
+        "skipPrinting": {
+            "type": "boolean",
+            "description": "If true, printing will be skipped. This is useful for testing.",
+            "default": false
+        },
+        "currency": {
+            "type": "string",
+            "description": "ISO 4217 name of the currency to use for prices.",
+            "default": "EUR"
+        },
+        "totalOnNoPrice": {
+            "type": "boolean",
+            "description": "If true, the total will be printed even if no selected products have a price.",
+            "default": false
+        },
+        "issueDateTime": {
+            "type": "boolean",
+            "description": "If true, the date and time of the first interaction with the program in this session will be printed on the receipt.",
+            "default": true
+        }
+    },
+    "additionalProperties": false
+}

@@ -1,0 +1,8 @@
+# https://dart.dev/tools/private-files
+.dart_tool/
+pubspec.lock
+
+build/
+data/
+*/*.pdf
+*/config.json

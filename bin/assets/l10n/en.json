@@ -1,0 +1,41 @@
+{
+    "microcosmicPOS": "MicrocosmicPOS",
+
+    "assetIntegrityCheckFailedPleaseRevertChangesOrContactAnAdministrator": "Asset integrity check failed, please revert changes or contact an administrator.",
+    "programIsNotOpenedInAnInteractiveTerminalPleaseContactAnAdministrator": "Program is not opened in an interactive terminal, please contact an administrator.",
+    "failedToLoadProductsPleaseContactAnAdministrator": "Failed to load products, please contact an administrator.",
+    "sessionInfo": "Session Info",
+    "receipt": "Receipt",
+    "receiptPreview": "Receipt Preview",
+
+    "serialNumber": "Ser No:",
+    "issue": "Issue:",
+    "notAvailable": "N/A",
+    "totalIn": "Total in",
+    "itemCount": "items",
+    "selectProducts": "Select Products:",
+    "noResults": "No results found.",
+    "selectionCancelled": "Selection cancelled, continuing...",
+    "noProductsSelected": "No products selected, continuing...",
+    "unusuallyLargeNumber": "Unusually large number selected, continue?",
+    "confirmSelection": "Confirm Selection?",
+    "generatingContent": "Generating content...",
+    "generationSuccessful": "Generation successful,",
+    "printingSkippedDueToConfiguration": "printing skipped due to configuration.",
+    "printing": "printing...",
+    "printingFailed": "Printing failed.",
+    "exitedWith": "exited with:",
+    "printingSuccessful": "Printing successful.",
+
+    "pressEnterToContinue": "Press Enter to continue...",
+    "continuingIn2Seconds": "Continuing in 2 seconds...",
+    "exitingMicrocosmicPOSGoodbye": "Exited MicrocosmicPOS, goodbye.",
+
+    "confirmationOptionYes": "y",
+    "confirmationOptionNo": "n",
+    "confirmationOptionYesLong": "yes",
+    "confirmationOptionNoLong": "no",
+    "confirmationOptionYesVariants": "y,ye,yes",
+    "confirmationOptionNoVariants": "n,no",
+    "confirmationNoTerminalDetectedUsingFallback": "No terminal detected, using fallback"
+}

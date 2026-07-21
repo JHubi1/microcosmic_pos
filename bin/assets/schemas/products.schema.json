@@ -1,0 +1,126 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Product Config Schema",
+    "type": "object",
+    "properties": {
+        "$schema": {
+            "type": "string"
+        },
+        "comments": {
+            "type": "string",
+            "description": "Any comments or notes about the product configuration."
+        },
+        "lastUpdated": {
+            "type": "string",
+            "format": "date-time",
+            "description": "A timestamp indicating when the product configuration was last updated."
+        },
+        "brand": {
+            "type": "object",
+            "properties": {
+                "headerLine": {
+                    "type": "string",
+                    "description": "A headline or slogan for the brand. Newlines are permitted and will be preserved in the receipt.",
+                    "default": "Receipt",
+                    "examples": [
+                        "Next-Door-Supermarket",
+                        "McSomething",
+                        "Waffle House\nBest Waffles in Town"
+                    ]
+                },
+                "footerLine": {
+                    "type": "string",
+                    "description": "Line shown below the footer image, usually used for goodbye messages or contact information. Newlines are permitted and will be preserved in the receipt.",
+                    "examples": [
+                        "See you back soon!",
+                        "Contact us at:\nsupport@example.com"
+                    ]
+                },
+                "headerLineUppercase": {
+                    "type": "boolean",
+                    "description": "If true, the header line will be printed in uppercase letters on the receipt.",
+                    "default": true
+                },
+                "footerLineUppercase": {
+                    "type": "boolean",
+                    "description": "If true, the footer line will be printed in uppercase letters on the receipt.",
+                    "default": false
+                },
+                "issueDateTime": {
+                    "type": "boolean",
+                    "description": "If true, the date and time of the first interaction with the program in this session will be printed on the receipt.",
+                    "default": true
+                },
+                "images": {
+                    "type": "object",
+                    "properties": {
+                        "header": {
+                            "type": "string",
+                            "format": "uri-reference",
+                            "description": "The path to the header image printed on the receipt.",
+                            "default": "data/images/header.png"
+                        },
+                        "headerWidth": {
+                            "type": "number",
+                            "description": "The width of the header image in centimeters.",
+                            "default": 2
+                        },
+                        "footer": {
+                            "type": "string",
+                            "format": "uri-reference",
+                            "description": "The path to the footer image printed on the receipt.",
+                            "default": "data/images/footer.png"
+                        },
+                        "footerWidth": {
+                            "type": "number",
+                            "description": "The width of the footer image in centimeters.",
+                            "default": 2
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "products": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "items": {
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "string",
+                                "pattern": "^[a-z]+((\\d)|([A-Z0-9][a-z0-9]+))*([A-Z])?$",
+                                "description": "A unique snake case identifier for the current product."
+                            },
+                            "name": {
+                                "type": "string",
+                                "description": "A friendly display name that is also shown on the receipt.\nIf not provided, the `id` will be formatted to a more human-readable form and used as the name: `waffles_with_ice_cream` -> `Waffles With Ice Cream`."
+                            },
+                            "price": {
+                                "type": "number",
+                                "description": "The price that is used for this product. If negative, the product acts as a discount. If not provided, the product is added to the receipt without a price and ignored during calculation."
+                            }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                            "id"
+                        ]
+                    },
+                    {
+                        "type": "string",
+                        "pattern": "^[a-z]+((\\d)|([A-Z0-9][a-z0-9]+))*([A-Z])?$",
+                        "description": "A unique snake case identifier for the current product. If a string is provided instead of an object, it will be used as the `id` and the `name` will be generated from it."
+                    }
+                ]
+            }
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "products"
+    ]
+}
