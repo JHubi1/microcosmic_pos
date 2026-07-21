@@ -1,4 +1,4 @@
-import 'l10n.dart';
+import 'utils/l10n.dart';
 
 class Brand {
   final String headerLine;

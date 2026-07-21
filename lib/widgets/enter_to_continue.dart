@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:dart_console/dart_console.dart';
 
-import 'ansi.dart';
-import 'l10n.dart';
-import 'widgets/terminal_box.dart';
+import '../utils/ansi.dart';
+import '../utils/l10n.dart';
+import 'terminal_box.dart';
 
 Future<void> enterToContinue(
   Console console, [

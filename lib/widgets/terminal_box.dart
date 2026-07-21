@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:dart_console/dart_console.dart';
 
-import '../ansi.dart';
+import '../utils/ansi.dart';
 
 class TerminalBox {
   final String _start;

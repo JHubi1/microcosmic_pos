@@ -1,11 +1,12 @@
 import 'dart:math' as math;
+
 import 'package:dart_console/dart_console.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
-import '../ansi.dart';
-import '../config_getter.dart';
-import '../l10n.dart';
 import '../products.dart';
+import '../utils/ansi.dart';
+import '../utils/config.dart';
+import '../utils/l10n.dart';
 import 'widgets.dart';
 
 typedef LastLinesStore = ({

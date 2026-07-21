@@ -1,7 +1,7 @@
 import 'package:dart_console/dart_console.dart';
 
-import '../ansi.dart';
-import '../l10n.dart';
+import '../utils/ansi.dart';
+import '../utils/l10n.dart';
 import 'widgets.dart';
 
 class ConfirmationInput {

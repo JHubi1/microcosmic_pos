@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:intl/date_symbol_data_local.dart';
 
-import 'config_getter.dart';
+import 'config.dart';
 
 class L10n {
   static L10n? _instance;
