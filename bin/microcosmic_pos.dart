@@ -5,22 +5,27 @@ import 'dart:typed_data';
 
 import 'package:ascii_art_converter/ascii_art_converter.dart';
 import 'package:dart_console/dart_console.dart';
-import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:drift/drift.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:json_schema/json_schema.dart';
 import 'package:microcosmic_pos/asset_integrity.dart';
 import 'package:microcosmic_pos/products.dart';
+import 'package:microcosmic_pos/transaction_store/transaction_store.dart';
 import 'package:microcosmic_pos/utils/ansi.dart';
 import 'package:microcosmic_pos/utils/config.dart';
+import 'package:microcosmic_pos/utils/currency.dart';
 import 'package:microcosmic_pos/utils/l10n.dart';
+import 'package:microcosmic_pos/utils/pdf.dart';
 import 'package:microcosmic_pos/widgets/enter_to_continue.dart';
 import 'package:microcosmic_pos/widgets/widgets.dart';
-import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:yaml/yaml.dart';
 
 void main() async {
   final console = Console.scrolling();
   AnsiControl.fullscreenBufferStart(console);
+
+  var exitState = false;
 
   final width = console.windowWidth / 2;
   final widthLong = width.ceil();
@@ -36,7 +41,7 @@ void main() async {
         l10n?["assetIntegrityCheckFailedPleaseRevertChangesOrContactAnAdministrator"] ??
         "Asset integrity check failed, please revert changes or contact an administrator.";
 
-    AnsiControl.fullscreenBufferEnd(
+    await AnsiControl.fullscreenBufferEnd(
       console,
       "$message\n${integrityMismatches.entries.map((e) => "- ${e.key}: ${e.value.state}").join("\n")}",
       true,
@@ -63,11 +68,24 @@ void main() async {
     config = {};
   }
 
+  defaultCurrency = Currency.fromCode(config.get("currency", "EUR"));
+
   final l10n = await L10n.load(Directory("assets/l10n"), config);
   AnsiControl.setTitle(console, l10n["microcosmicPOS"]);
 
+  try {
+    transactionStore = TransactionStore();
+    await transactionStore.ensureOpen();
+  } catch (e) {
+    await AnsiControl.fullscreenBufferEnd(
+      console,
+      "${l10n["failedToLoadTransactionStorePleaseContactAnAdministrator"]}\n${AnsiEscape.faint.format(e.toString())}",
+      true,
+    );
+  }
+
   if (!console.hasTerminal) {
-    AnsiControl.fullscreenBufferEnd(
+    await AnsiControl.fullscreenBufferEnd(
       console,
       l10n["programIsNotOpenedInAnInteractiveTerminalPleaseContactAnAdministrator"],
       true,
@@ -95,7 +113,7 @@ void main() async {
 
     final productsValidation = productsSchema.validate(productsTmp);
     if (!productsValidation.isValid) {
-      AnsiControl.fullscreenBufferEnd(
+      await AnsiControl.fullscreenBufferEnd(
         console,
         "${l10n["failedToLoadProductsPleaseContactAnAdministrator"]}\n${productsValidation.errors.map((e) => "- ${e.message} (@/${e.instancePath.replaceFirst(RegExp("^/"), "")})").join("\n")}",
         true,
@@ -105,13 +123,13 @@ void main() async {
     products = Map.from(productsTmp);
     Products.instance = Products.fromJson(products);
   } on YamlException catch (e) {
-    AnsiControl.fullscreenBufferEnd(
+    await AnsiControl.fullscreenBufferEnd(
       console,
       "${l10n["failedToLoadProductsPleaseContactAnAdministrator"]}\n- ${e.message} (@/${(e.span?.start.line ?? -2) + 1}:${(e.span?.start.column ?? -2) + 1})",
       true,
     );
   } catch (e) {
-    AnsiControl.fullscreenBufferEnd(
+    await AnsiControl.fullscreenBufferEnd(
       console,
       "${l10n["failedToLoadProductsPleaseContactAnAdministrator"]}\n- ${e.toString()}",
       true,
@@ -166,7 +184,7 @@ void main() async {
     0,
   );
 
-  final theme = pw.ThemeData.withFont(
+  final pdfTheme = pw.ThemeData.withFont(
     base: pw.Font.ttf(
       ByteData.view(
         (await File(
@@ -195,7 +213,6 @@ void main() async {
     ),
   );
 
-  // LastLinesStore? lastLinesStore;
   Map<Product, int>? lastIterationProductsReset;
   DateTime? lastIterationIssueTime;
 
@@ -212,42 +229,58 @@ void main() async {
     );
 
     var issueTime = lastIterationIssueTime;
-    final selected = ProductInput<Product, int>(
+    final selected = ProductInput(
       message: l10n["selectProducts"],
       options: Products.instance.products,
       defaultValues: lastIterationProductsReset ?? {},
       config: config,
-      display: (option) => option.format(),
-      price: (option, value) =>
-          option.price != null ? option.price! * value : null,
-      search: (query) => Products.instance.products
-          .where((e) => e.format().toLowerCase().contains(query.toLowerCase()))
-          .toList(),
-      storeLastLines: (lastLines) {}, // lastLinesStore = lastLines,
-      getLastLines: () =>
-          null, // lastLinesStore, // didn't achieve the desired effect
+      onCtrlC: () => exitState = true,
       serial: () => (serial + 1).toString(),
       issue: (edit) {
         if (edit) issueTime ??= DateTime.now();
         return issueTime != null
-            ? DateFormat.yMd(l10n.locale).add_Hm().format(issueTime!)
+            ? DateFormat.yMd(
+                l10n.locale,
+              ).toPadded().add_Hms().format(issueTime!)
             : null;
+      },
+      issueMidnight: () {
+        if (issueTime == null) return null;
+        return DateFormat.yMd(l10n.locale).toPadded().add_Hms().format(
+          DateTime(issueTime!.year, issueTime!.month, issueTime!.day, 0, 0, 0),
+        );
       },
       headerAscii:
           headerAscii
               ?.split("\n")
-              .map((e) => e.substring(0, math.min(e.length, 12)))
+              .map(
+                (e) => e.substring(
+                  0,
+                  math.min(
+                    e.length,
+                    Products.instance.brand.formatImageHeaderWidth(12),
+                  ),
+                ),
+              )
               .toList()
             ?..removeWhere((e) => e.trim().isEmpty),
       footerAscii:
           footerAscii
               ?.split("\n")
-              .map((e) => e.substring(0, math.min(e.length, 12)))
+              .map(
+                (e) => e.substring(
+                  0,
+                  math.min(
+                    e.length,
+                    Products.instance.brand.formatImageFooterWidth(12),
+                  ),
+                ),
+              )
               .toList()
             ?..removeWhere((e) => e.trim().isEmpty),
     ).selectSync(console);
+    if (exitState) await AnsiControl.fullscreenBufferEnd(console);
     if (selected == null) {
-      AnsiControl.cursorNewLine(console);
       TerminalBox.contents.write(
         console,
         widthLong,
@@ -262,8 +295,7 @@ void main() async {
     lastIterationProductsReset = null;
     lastIterationIssueTime = null;
 
-    if (selected.isEmpty) {
-      AnsiControl.cursorNewLine(console);
+    if (selected.isEmpty && !config.get("allowEmptySelection", false)) {
       TerminalBox.contents.write(
         console,
         widthLong,
@@ -278,7 +310,9 @@ void main() async {
         !ConfirmationInput(
           message: l10n["unusuallyLargeNumber"],
           fallback: false,
+          onCtrlC: () => exitState = true,
         ).selectSync(console)) {
+      if (exitState) await AnsiControl.fullscreenBufferEnd(console);
       lastIterationProductsReset = selected;
       lastIterationIssueTime = issueTime;
       continue;
@@ -286,7 +320,11 @@ void main() async {
     if (!ConfirmationInput(
       message: l10n["confirmSelection"],
       fallback: true,
+      onCtrlC: () => exitState = true,
     ).selectSync(console)) {
+      if (exitState) await AnsiControl.fullscreenBufferEnd(console);
+      lastIterationProductsReset = selected;
+      lastIterationIssueTime = issueTime;
       continue;
     }
 
@@ -302,150 +340,68 @@ void main() async {
     serial += 1;
     serialFile.writeAsStringSync(serial.toString());
 
-    var magnitude = 2;
-    for (var value in selected.values) {
-      magnitude = math.max(
-        magnitude,
-        NumberFormat.decimalPattern(l10n.locale).format(value).length,
-      );
-    }
-
-    final priceTotal = selected.entries
-        .map((e) => (e.key.price ?? 0) * e.value)
-        .fold<double>(0, (a, b) => a + b);
-
-    final pdf = pw.Document(theme: theme)
-      ..addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat(
-            7 * PdfPageFormat.cm,
-            config.get("pageHeight", 100) * PdfPageFormat.cm,
-            marginAll: 0,
-          ),
-          build: (pw.Context context) {
-            return [
-              if (headerPng != null) ...[
-                pw.Center(
-                  child: pw.Image(
-                    pw.MemoryImage(headerPng),
-                    width:
-                        Products.instance.brand.images.headerWidth *
-                        PdfPageFormat.cm,
-                  ),
-                ),
-                pw.Text("\n", style: pw.TextStyle(fontSize: 9)),
-              ],
-
-              ...Products.instance.brand.formatHeaderLine().map(
-                (line) => pw.Center(
-                  child: pw.Text(
-                    line,
-                    style: pw.TextStyle(
-                      fontSize: 12,
-                      fontStyle: pw.FontStyle.italic,
-                    ),
-                  ),
-                ),
-              ),
-              pw.Text("\n", style: pw.TextStyle(fontSize: 9)),
-
-              ...selected.entries.map(
-                (e) => pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      "${NumberFormat.decimalPattern(l10n.locale).format(e.value).padLeft(magnitude)}\u00D7 ",
-                      style: pw.TextStyle(fontSize: 9),
-                    ),
-                    pw.Expanded(
-                      child: pw.Text(
-                        e.key.format().toUpperCase(),
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                    ),
-                    if (e.key.price != null)
-                      pw.Text(
-                        " ${NumberFormat.simpleCurrency(locale: l10n.locale, name: config.get("currency", "EUR")).format(e.key.price! * e.value).split("\u00A0").first}",
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                  ],
-                ),
-              ),
-              if (priceTotal > 0 || config.get("totalOnNoPrice", false)) ...[
-                pw.Align(
-                  alignment: pw.AlignmentDirectional.centerEnd,
-                  child: pw.Text("-" * 7, style: pw.TextStyle(fontSize: 9)),
-                ),
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Expanded(
-                      child: pw.Text(
-                        "${l10n["totalIn"]} ${config.get("currency", "EUR")}",
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                    ),
-                    pw.Text(
-                      " ${NumberFormat.simpleCurrency(locale: l10n.locale, name: config.get("currency", "EUR")).format(priceTotal).split("\u00A0").first}",
-                      style: pw.TextStyle(fontSize: 9),
-                    ),
-                  ],
-                ),
-              ],
-
-              if (footerJpeg != null) ...[
-                pw.Text("\n", style: pw.TextStyle(fontSize: 9)),
-                pw.Center(
-                  child: pw.Image(
-                    pw.MemoryImage(footerJpeg),
-                    width:
-                        Products.instance.brand.images.footerWidth *
-                        PdfPageFormat.cm,
-                  ),
-                ),
-              ],
-
-              if (Products.instance.brand.footerLine != null) ...[
-                pw.Text("\n", style: pw.TextStyle(fontSize: 9)),
-                ...Products.instance.brand.formatFooterLine()!.map(
-                  (line) => pw.Center(
-                    child: pw.Text(
-                      line,
-                      style: pw.TextStyle(
-                        fontSize: 7,
-                        fontStyle: pw.FontStyle.italic,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-
-              pw.Text("\n", style: pw.TextStyle(fontSize: 9)),
-              pw.Center(
-                child: pw.Text(
-                  "${l10n["serialNumber"]} $serial",
-                  style: pw.TextStyle(
-                    fontSize: 7,
-                    fontStyle: pw.FontStyle.italic,
-                  ),
-                ),
-              ),
-              if (config.get("issueDateTime", true))
-                pw.Center(
-                  child: pw.Text(
-                    "${l10n["issue"]} ${DateFormat.yMd(l10n.locale).add_Hm().format(issueTime!)}",
-                    style: pw.TextStyle(
-                      fontSize: 7,
-                      fontStyle: pw.FontStyle.italic,
-                    ),
-                  ),
-                ),
-            ];
-          },
-        ),
-      );
-
+    final pdf = generatePrimaryPdf(
+      selected: selected,
+      theme: pdfTheme,
+      config: config,
+      headerPng: headerPng,
+      footerJpeg: footerJpeg,
+      serial: serial,
+      issueTime: issueTime!,
+    );
     await resultFile.writeAsBytes(await pdf.save());
+
+    final tax = Tax.calculateTax(selected);
+    final currency =
+        tax.product.values.firstOrNull?.currency ??
+        tax.total.values.firstOrNull?.currency ??
+        defaultCurrency;
+    await transactionStore.transactions.insertOnConflictUpdate(
+      TransactionsCompanion.insert(
+        id: Value(serial),
+        timestamp: issueTime!.microsecondsSinceEpoch,
+        data: {
+          "meta": {
+            "startTime": issueTime!.millisecondsSinceEpoch,
+            "issueTime": DateTime.now().millisecondsSinceEpoch,
+          },
+          "selected": selected.map((k, v) => MapEntry(k.id, v)),
+          "products": selected.keys.map((p) => p.toJson()).toList(),
+          "total": {
+            "currency": currency.code,
+            "entries": selected.entries
+                .map(
+                  (e) => ((e.key.price ?? Cash(0, currency)) * e.value).value,
+                )
+                .toList(),
+            "tax": {
+              ...tax.product.map((t, c) => MapEntry(t.name, c.value)),
+              ...tax.total.map((t, c) => MapEntry(t.name, c.value)),
+            },
+            "amountNoTax": selected.entries
+                .map((e) => (e.key.price ?? Cash(0, currency)) * e.value)
+                .reduce((a, b) => a + b)
+                .value,
+            "amount": () {
+              final tmp =
+                  selected.entries
+                      .map((e) => (e.key.price ?? Cash(0, currency)) * e.value)
+                      .reduce((a, b) => a + b) +
+                  tax.product.entries.fold(
+                    Cash(0, currency),
+                    (p, e) => p + e.value,
+                  ) +
+                  tax.total.entries.fold(
+                    Cash(0, currency),
+                    (p, e) => p + e.value,
+                  );
+              return tmp.value;
+            }(),
+          },
+        },
+        receipt: await resultFile.readAsBytes(),
+      ),
+    );
 
     if (config.get("skipPrinting", false)) {
       AnsiControl.cursorNewLine(console);
@@ -477,9 +433,9 @@ void main() async {
         "-H",
         config.get("host", "localhost:631"),
         "-P",
-        config.get("printer", "EPSON-TM-T88V"),
+        config.get("printer", "TM-T88V"),
         "-o",
-        "media=RP80x2000",
+        "media=RP${config.get("pageWidth", 7.22) * 10}x2000",
         "-T",
         "Receipt",
         resultFile.path,

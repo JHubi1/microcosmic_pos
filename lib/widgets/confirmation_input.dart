@@ -7,12 +7,12 @@ import 'widgets.dart';
 class ConfirmationInput {
   final String message;
   final bool? fallback;
-  final bool respectCtrlC;
+  final void Function() onCtrlC;
 
   ConfirmationInput({
     required this.message,
     this.fallback,
-    this.respectCtrlC = true,
+    required this.onCtrlC,
   });
 
   bool selectSync(Console console) {
@@ -119,8 +119,9 @@ class ConfirmationInput {
 
       if (pressedKey.isControl) {
         switch (pressedKey.controlChar) {
-          case ControlCharacter.ctrlC when respectCtrlC:
-            AnsiControl.fullscreenBufferEnd(console);
+          case ControlCharacter.ctrlC:
+            onCtrlC.call();
+            return false;
           case ControlCharacter.enter:
             final result = evaluateInput();
             console.writeLine();

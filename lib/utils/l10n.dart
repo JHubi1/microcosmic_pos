@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 import 'config.dart';
 
@@ -48,4 +49,13 @@ class L10n {
     );
     return _data[locale]![key] ?? _data["en"]![key] ?? key;
   }
+}
+
+extension PaddedDateFormat on DateFormat {
+  DateFormat toPadded() => DateFormat(
+    pattern!
+        .replaceAllMapped(RegExp(r"M+"), (_) => "MM")
+        .replaceAllMapped(RegExp(r"d+"), (_) => "dd"),
+    locale,
+  );
 }

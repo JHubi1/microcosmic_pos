@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io';
+
 import 'package:dart_console/dart_console.dart';
 
+import '../transaction_store/transaction_store.dart';
 import 'l10n.dart';
 
 class AnsiEscape {
@@ -62,26 +65,30 @@ class AnsiControl {
 
   static void fullscreenBufferStart(Console console) =>
       console.write("\x1B[?1049h");
-  static Never fullscreenBufferEnd(
+
+  static Future<Never> fullscreenBufferEnd(
     Console console, [
     String? message,
     bool? messageIsError,
-  ]) {
+  ]) async {
     final l10n = message == null ? L10n.instance : null;
     console.write("\x1B[?1049l");
 
     if (message != null && messageIsError == true) {
-      ((messageIsError == true) ? console.writeErrorLine : console.writeLine)(
-        AnsiEscape.red.format(message),
-      );
+      ((messageIsError == true) ? console.writeErrorLine : console.writeLine)
+          .call(AnsiEscape.red.format(message));
       return exit(1);
     }
 
-    console.writeLine(
-      message != null
-          ? AnsiEscape.yellow.format(message)
-          : AnsiEscape.italic.format(l10n!["exitingMicrocosmicPOSGoodbye"]),
-    );
+    console
+      ..writeLine(
+        message != null
+            ? AnsiEscape.yellow.format(message)
+            : AnsiEscape.italic.format(l10n!["exitingMicrocosmicPOSGoodbye"]),
+      )
+      ..showCursor();
+
+    await transactionStore.safeExit();
     return exit(0);
   }
 

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+
 Future<Map<String, String>> hashesFromDirectory(Directory directory) async =>
     (await directory.exists())
     ? Map.fromEntries(
@@ -21,7 +22,10 @@ Future<Map<String, String>> hashesFromDirectory(Directory directory) async =>
     : {};
 
 Future<Map<String, ({String state})>> checkAssetIntegrity() async {
-  const armIntegrityCheck = bool.fromEnvironment("armIntegrityCheck");
+  const armIntegrityCheck = bool.fromEnvironment(
+    "armIntegrityCheck",
+    defaultValue: true,
+  );
   if (!armIntegrityCheck) return {};
 
   final hashes = await hashesFromDirectory(Directory("assets"));
@@ -54,11 +58,13 @@ const _assetHashes =
     "BjNTRjNzc0NTYzZmZjNjEzNDAxYjE5MDU4NDAxMmYwZDUyMTJkYWFiNCIsImFzc2V0cy9mb250"
     "cy9Db3VyaWVyUHJpbWUtUmVndWxhci50dGYiOiJiNGRhOTIwZmE1MGQ4NzRiY2UyY2FiMDUxN2"
     "U0NzMyMzg0YTZlZWY4ZmU3ZTFlNjUzZDJiZWZjYjhhYWMxYWE2IiwiYXNzZXRzL2wxMG4vZGUu"
-    "anNvbiI6IjE2ZDkwNjU4ZGU0NGQ1YTQwNTkwMGU3Zjc4MmYyNTQ0OTBkZjg5MjY0OTZkYzI5ND"
-    "ZmYzUxY2M0OGNlNGM3YWQiLCJhc3NldHMvbDEwbi9lbi5qc29uIjoiNjQxMjJlOTA0NWI5ZDg0"
-    "OGM4MDAyOWZmZTQ4ZGY5NWJiYjI5Nzg4ZGRkNDY3YmY3ZjMwMThiMmJjYWUzYWQxMSIsImFzc2"
-    "V0cy9zY2hlbWFzL2NvbmZpZy5zY2hlbWEuanNvbiI6IjQ1Yzg2YjkxYmI2N2I0YTA0M2MxY2Q3"
-    "ZDgxYWE2NTIyOTgyZDE1MDQzYzcwNmRjYmQ4NjdmM2Q4MjlmMGMyNmMiLCJhc3NldHMvc2NoZW"
-    "1hcy9wcm9kdWN0cy5zY2hlbWEuanNvbiI6IjU4NWY5MzQ0MWVjZDBjOWQ0M2NmOGNhODg4NDRk"
-    "MzJlZGQ4ZjBiM2E4OTM3YWY0YmVlZjM3NDcwYmY1Y2QzZTQifQ==";
+    "anNvbiI6ImRkZjkzOGE2MGJmYTEyNDExZmJlOTNkN2M2MzY0ZmM1M2U4YzYyMjI1YmE2MzM4YW"
+    "MxMzE2NjM5ODhjN2I0MjMiLCJhc3NldHMvbDEwbi9lbi5qc29uIjoiYjIxZDY5ZjA4ZGUzYjA5"
+    "YTY3YjM0Njg4NjVkMzE1NWVjY2Y3MmQzN2NlYThhYTczZjc3MzQ3OWI1Y2MzNWMyZCIsImFzc2"
+    "V0cy9zY2hlbWFzL2NvbmZpZy5zY2hlbWEuanNvbiI6IjMxOTQ0M2UyODAxMzVmOWU2ZDljN2Rk"
+    "NmM1NzFmOTk0NjNhOTdiYjA2MThlOTJlYTc2MzM3MDIyZjMxZmY5ZGIiLCJhc3NldHMvc2NoZW"
+    "1hcy9wcm9kdWN0cy5zY2hlbWEuanNvbiI6IjVmYWYwM2FlMWE5OTJhMTE5NmFkZGUxZGMzOTYy"
+    "YWFhN2Y0YTYwMzBhNTljZmY4OGQwM2E2ODk1NjE5MDk1YzciLCJhc3NldHMvc3FsaXRlMy5kbG"
+    "wiOiJiMzkwZjk2YmM1ZTY1MWM1MzE3Yzk4ZDNlNzZiODkwNTQzN2M0NmE0NTVjMDc3NTg5NzFl"
+    "MWJjMmZlMGJhZGM0In0=";
 // CODE GENERATION END

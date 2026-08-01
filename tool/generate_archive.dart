@@ -1,40 +1,87 @@
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:args/args.dart';
 
-void main() async {
+void main(List<String> args) async {
+  final parser = ArgParser(allowTrailingOptions: false)
+    ..addOption(
+      "target-os",
+      help: "Name of the OS SQlite should be prepared for.",
+      allowed: ["windows", "linux"],
+      mandatory: true,
+    )
+    ..addOption(
+      "target-arch",
+      help: "Name of the architecture SQlite should be prepared for.",
+      allowed: ["x64", "arm64"],
+      mandatory: true,
+    );
+  final arguments =
+      (parser..addFlag(
+            "help",
+            abbr: "h",
+            help: "Show this help message.",
+            negatable: false,
+            callback: (shouldShowHelp) {
+              if (shouldShowHelp) {
+                print(parser.usage);
+                exit(0);
+              }
+            },
+          ))
+          .parse(args);
+
   Directory.current =
       "${File(Platform.script.toFilePath()).parent.parent.path}/build";
 
-  final targetOS = Platform.environment["TARGET_OS"]?.trim();
-  final targetArch = Platform.environment["TARGET_ARCH"]?.trim();
-  if (targetOS == null || targetArch == null) {
-    print("TARGET_OS and TARGET_ARCH must be set.");
+  late final String targetOS;
+  late final String targetArch;
+  try {
+    targetOS = arguments.option("target-os")!;
+    targetArch = arguments.option("target-arch")!;
+  } catch (_) {
+    print("Error: Missing required arguments.\n");
+    print(parser.usage);
     exit(1);
   }
 
   final doZip = targetOS == "windows";
 
-  final sourceDir = Directory("tmp");
+  final sourceDir = Directory("tmp/${targetOS}_$targetArch/bin");
   final targetFile = File(
-    "microcosmic_pos-$targetOS-$targetArch${doZip ? ".zip" : ".tar.gz"}",
+    "microcosmic_pos-${targetOS}_$targetArch${doZip ? ".zip" : ".tar.gz"}",
   );
 
   final archive = Archive();
-  for (final entity in await sourceDir.list(recursive: true).toList()) {
+  final sourceDirDepth = sourceDir.path.split(RegExp(r"\\|\/")).length;
+  for (final entity in await Directory(
+    "${sourceDir.path}/assets",
+  ).list(recursive: true).toList()) {
     if (entity is File) {
       final fileBytes = await entity.readAsBytes();
       archive.addFile(
         ArchiveFile(
-          (entity.path.split(
-            Platform.pathSeparator,
-          )..removeAt(0)).join(Platform.pathSeparator),
+          entity.path.split(RegExp(r"\\|\/")).skip(sourceDirDepth).join("/"),
           fileBytes.length,
           fileBytes,
         ),
       );
     }
   }
+
+  final executableFile = File(
+    "${sourceDir.parent.path}/build/bundle/bin/microcosmic_pos${Platform.isWindows ? ".exe" : ""}",
+  );
+
+  final executableFileBytes = await executableFile.readAsBytes();
+  archive.addFile(
+    ArchiveFile(
+      executableFile.path.split(RegExp(r"\\|\/")).last,
+      executableFileBytes.length,
+      executableFileBytes,
+    ),
+  );
 
   if (doZip) {
     final zipEncoder = ZipEncoder();

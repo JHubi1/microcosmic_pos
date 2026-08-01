@@ -31,7 +31,7 @@ Future<void> enterToContinue(
         break;
       } else if (pressedKey.isControl &&
           pressedKey.controlChar == ControlCharacter.ctrlC) {
-        AnsiControl.fullscreenBufferEnd(console);
+        await AnsiControl.fullscreenBufferEnd(console);
       }
     }
   } else {

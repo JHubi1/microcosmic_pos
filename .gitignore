@@ -4,5 +4,9 @@ pubspec.lock
 
 build/
 data/
-*/*.pdf
-*/config.json
+*.pdf
+*.log
+config.json
+
+*.dll
+*.so

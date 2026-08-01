@@ -6,6 +6,11 @@
         "$schema": {
             "type": "string"
         },
+        "locale": {
+            "type": "string",
+            "description": "The locale to use for the program. It will be used to format prices and dates.",
+            "default": "en"
+        },
         "host": {
             "type": "string",
             "description": "The host used to connect to the printer. It will be contacted by `lpr` command.",
@@ -14,15 +19,20 @@
         "printer": {
             "type": "string",
             "description": "The name of the printer to use. It will be passed to `lpr` command.",
-            "default": "EPSON-TM-T88V"
+            "default": "TM-T88V"
         },
         "pageHeight": {
             "type": "number",
             "description": "Height of the receipt page in centimeters. The default of 100 cm should be sufficient for most use cases, "
         },
+        "pageWidth": {
+            "type": "number",
+            "description": "Width of the receipt page in centimeters. The default 7.22 cm should be good using the TM-T88V printer, others might require a different value.",
+            "default": 7.22
+        },
         "skipPrinting": {
             "type": "boolean",
-            "description": "If true, printing will be skipped. This is useful for testing.",
+            "description": "If true, printing will be skipped. This is useful for testing. Caution: Not printing receipts might be illegal in some regions.",
             "default": false
         },
         "currency": {
@@ -35,10 +45,15 @@
             "description": "If true, the total will be printed even if no selected products have a price.",
             "default": false
         },
-        "issueDateTime": {
+        "allowEmptySelection": {
             "type": "boolean",
-            "description": "If true, the date and time of the first interaction with the program in this session will be printed on the receipt.",
-            "default": true
+            "description": "If true, the user can confirm an empty selection of products.",
+            "default": false
+        },
+        "terminalBMode": {
+            "type": "boolean",
+            "description": "If true, the program will use an alternative, less error prone rendering mode in the terminal. Mainly for debugging purposes.",
+            "default": false
         }
     },
     "additionalProperties": false

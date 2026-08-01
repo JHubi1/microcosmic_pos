@@ -6,32 +6,21 @@ import 'package:intl/intl.dart' show NumberFormat;
 import '../products.dart';
 import '../utils/ansi.dart';
 import '../utils/config.dart';
+import '../utils/currency.dart';
 import '../utils/l10n.dart';
+import '../version.dart';
 import 'widgets.dart';
 
-typedef LastLinesStore = ({
-  List<String> lastLines,
-  List<String> lastPreviewLines,
-});
-
-String _defaultDisplay(dynamic option) => option.toString();
-double? _defaultPrice(_, _) => null;
-
-class ProductInput<T extends Object?, V extends num> {
+class ProductInput {
   final String message;
-  final List<T> options;
+  final List<Product> options;
   final Map<String, Object?> config;
-  final Map<T, V> defaultValues;
-  final String Function(T option) display;
-  final double? Function(T option, V value) price;
-  final List<T> Function(String query)? search;
-  final bool respectCtrlC;
-
-  final void Function(LastLinesStore lastLines) storeLastLines;
-  final LastLinesStore? Function() getLastLines;
+  final Map<Product, int> defaultValues;
+  final void Function() onCtrlC;
 
   final String Function() serial;
   final String? Function(bool edit) issue;
+  final String? Function() issueMidnight;
 
   final List<String>? headerAscii;
   final List<String>? footerAscii;
@@ -41,28 +30,22 @@ class ProductInput<T extends Object?, V extends num> {
     required this.options,
     this.defaultValues = const {},
     required this.config,
-    this.display = _defaultDisplay,
-    this.price = _defaultPrice,
-    this.search,
-    this.respectCtrlC = true,
-    required this.storeLastLines,
-    required this.getLastLines,
+    required this.onCtrlC,
     required this.serial,
     required this.issue,
+    required this.issueMidnight,
     required this.headerAscii,
     required this.footerAscii,
   });
 
-  Map<T, V>? selectSync(Console console) {
+  Map<Product, int>? selectSync(Console console) {
     final l10n = L10n.instance;
 
     final startingAt = console.cursorPosition;
-    final state = Map<T, V>.of(defaultValues);
+    final state = Map<Product, int>.from(defaultValues);
 
-    final lastLinesStore = getLastLines.call();
-
-    var lastLines = lastLinesStore?.lastLines ?? [];
-    var lastPreviewLines = lastLinesStore?.lastPreviewLines ?? [];
+    var lastLines = [];
+    var lastPreviewLines = [];
     var previousValue = "";
     var currentInput = "";
 
@@ -73,11 +56,24 @@ class ProductInput<T extends Object?, V extends num> {
       previousValue = currentInput;
     }
 
-    final searchable = search != null;
+    List<Product> search(String query) {
+      if (query.isEmpty) return options;
+      return Products.instance.products.where((p) {
+        final search = query.toLowerCase();
+        final searchHints = p.searchHint
+            ?.split(",")
+            .map((e) => e.trim().toLowerCase())
+            .toList();
+        return p.id.toLowerCase().contains(search) ||
+            (p.format().toLowerCase().contains(search)) ||
+            (searchHints?.any((e) => e.contains(search)) ?? false);
+      }).toList();
+    }
+
     var searching = false;
     var searchQuery = "";
 
-    final scrollOffset = 0;
+    var scrollOffset = 0;
     var scrollOffsetMax = 0;
 
     var previewScrollOffset = 0;
@@ -94,16 +90,7 @@ class ProductInput<T extends Object?, V extends num> {
         return;
       }
 
-      final converter = () {
-        if (V == int || V == num) {
-          return (String input) => int.tryParse(input) as V?;
-        } else if (V == double) {
-          return (String input) => double.tryParse(input) as V?;
-        } else {
-          throw Exception("Unsupported type $V");
-        }
-      }();
-      final parsed = converter(currentInput);
+      final parsed = int.tryParse(currentInput);
       if (parsed != null) {
         state[options[pointer]] = parsed;
         errorAtPointer = false;
@@ -112,6 +99,7 @@ class ProductInput<T extends Object?, V extends num> {
       }
     }
 
+    // MARK: Draw Screen
     void drawScreen({bool isFinal = false, bool redrawOnRedrawLock = false}) {
       console
         ..hideCursor()
@@ -134,13 +122,24 @@ class ProductInput<T extends Object?, V extends num> {
         );
       }
 
-      final availableOptions = search != null
-          ? search!.call(searchQuery)
-          : options;
+      final sessionInfo = <String, String>{
+        l10n["appVersion"]: appVersion,
+        l10n["issue"]: issue.call(false) ?? l10n["notAvailable"],
+        l10n["transaction"]: serial.call(),
+      };
+      var sessionInfoIndent = 16;
+      while (sessionInfo.entries.any(
+        (e) => e.key.length > (sessionInfoIndent - 2),
+      )) {
+        sessionInfoIndent += 16;
+      }
+
+      var availableOptions = isFinal ? <Product>[] : null;
+      availableOptions ??= search(searchQuery);
 
       final lineCount =
           math.max(availableOptions.length, 1) +
-          2 + // Session info
+          sessionInfo.length +
           2 + // Padding
           1; // Message
       offsetY = lineCount - math.max(availableOptions.length, 1);
@@ -163,22 +162,17 @@ class ProductInput<T extends Object?, V extends num> {
               ),
             );
           case 1:
-            lines.add(
-              TerminalBox.contents.formatLine(
-                widthLong,
-                "$inform ${AnsiEscape.italic.format("${l10n["serialNumber"].padRight(16 - 2)}${serial.call()}")}",
-              ),
-            );
           case 2:
+          case 3:
             lines.add(
               TerminalBox.contents.formatLine(
                 widthLong,
-                "$inform ${AnsiEscape.italic.format("${l10n["issue"].padRight(16 - 2)}${issue.call(false) ?? l10n["notAvailable"]}")}",
+                "$inform ${AnsiEscape.italic.format("${sessionInfo.entries.elementAt(i - 1).key.padRight(sessionInfoIndent - 2)}${sessionInfo.entries.elementAt(i - 1).value}")}",
               ),
             );
-          case 3:
-            lines.add(TerminalBox.separator.formatLine(widthLong));
           case 4:
+            lines.add(TerminalBox.separator.formatLine(widthLong));
+          case 5:
             final message = this.message.replaceAll("\n", " ");
             final line = "$ask $message";
 
@@ -188,7 +182,7 @@ class ProductInput<T extends Object?, V extends num> {
               searchQuery.length -
                   (math.min(searchQuery.length, searchMaxLength)),
             );
-            final search =
+            final searchInput =
                 ((searching
                             ? AnsiEscape.reset
                             : (searchQuery.isEmpty
@@ -198,24 +192,36 @@ class ProductInput<T extends Object?, V extends num> {
                     .format(query.padRight(12));
             searchingOffsetX = 4 + message.length + 4 + query.length;
 
+            final searchIndicator = query.length == searchQuery.length
+                ? AnsiEscape.faint.format("\u276F")
+                : (searching ? AnsiEscape.inverse : AnsiEscape.reset).format(
+                    "<",
+                  );
+
+            final finalMessage =
+                "${NumberFormat.decimalPattern(l10n.locale).format(state.length)} ${l10n[state.length == 1 ? "productSelected" : "productsSelected"]}";
+            final search = true && !isFinal
+                ? "  $searchIndicator $searchInput"
+                : "  ${AnsiEscape.cyan.format(finalMessage.substring(0, math.min(finalMessage.length, searchMaxLength + 2)))}";
+
             lines.add(
-              TerminalBox.contents.formatLine(
-                widthLong,
-                "$line  ${query.length == searchQuery.length ? AnsiEscape.faint.format("\u276F") : (searching ? AnsiEscape.inverse : AnsiEscape.reset).format("<")} $search",
-              ),
+              TerminalBox.contents.formatLine(widthLong, "$line$search"),
             );
           default:
+            final isLast = i == console.windowHeight - startingAt.row - 1;
+
             if (availableOptions.isEmpty ||
                 i - offsetY - scrollOffset >= availableOptions.length) {
               if (availableOptions.isEmpty &&
-                  i - offsetY - scrollOffset == availableOptions.length) {
+                  i - offsetY - scrollOffset == availableOptions.length &&
+                  !isFinal) {
                 lines.add(
                   TerminalBox.contents.formatLine(
                     widthLong,
                     "  ${AnsiEscape.faint.format("[  ]")} ${AnsiEscape.italic.format(l10n["noResults"])}",
                   ),
                 );
-              } else if (i == console.windowHeight - startingAt.row - 1) {
+              } else if (isLast) {
                 var type = TerminalBox.bottomRounded;
                 if (previewScrollOffset == previewScrollOffsetMax) {
                   type = type.connectedRight;
@@ -227,8 +233,8 @@ class ProductInput<T extends Object?, V extends num> {
               continue;
             }
 
-            final option = availableOptions[i - offsetY - scrollOffset];
-            final isSelected = pointer == i - offsetY - scrollOffset;
+            final option = availableOptions[i - offsetY + scrollOffset];
+            final isSelected = pointer == i - offsetY + scrollOffset;
 
             var bracketLeft = "[";
             var value =
@@ -251,35 +257,52 @@ class ProductInput<T extends Object?, V extends num> {
               bracketRight = AnsiEscape.faint.format(bracketRight);
             }
 
-            final price = this.price.call(option, (V == double ? 1.0 : 1) as V);
-            var priceString = price != null
-                ? "   ${NumberFormat.simpleCurrency(locale: l10n.locale, name: config.get("currency", "EUR")).format(price)}"
+            final taxValue = Tax.calculateTax({option: 1}).product.entries.fold(
+              Cash(0, defaultCurrency),
+              (p, e) => p + e.value,
+            );
+            var priceString = option.price != null
+                ? "   ${(option.price! + taxValue).format(withSymbol: true)}"
                 : null;
 
             final nameMaxLength =
                 widthLong -
                 (4 + 3 + magnitude + (priceString?.length ?? 0) + 2);
-            final name = display
-                .call(option)
+            final name = option
+                .format()
                 .replaceAll("\n", " ")
-                .substring(
-                  0,
-                  math.min(display.call(option).length, nameMaxLength),
-                )
+                .substring(0, math.min(option.format().length, nameMaxLength))
                 .padRight(nameMaxLength);
 
             if ((!isSelected || searching) && priceString != null) {
               priceString = AnsiEscape.faint.format(priceString);
             }
 
+            // final seeMoreOrSpace = scrollOffsetMax > 0
+            //     ? (i + startingAt.row == console.windowHeight - 1
+            //           ? AnsiEscape.faint.format("\u21F5")
+            //           : " ")
+            //     : " ";
+
             final seeMoreOrSpace = scrollOffsetMax > 0
                 ? (i + startingAt.row == console.windowHeight - 2
-                      ? "\u2304"
-                      : " ")
+                      ? (pointer == 0 ? AnsiEscape.faint : AnsiEscape(<int>[]))
+                            .format("\u2191")
+                      : (i + startingAt.row == console.windowHeight - 1
+                            ? (pointer == availableOptions.length - 1
+                                      ? AnsiEscape.faint
+                                      : AnsiEscape(<int>[]))
+                                  .format("\u2193")
+                            : " "))
                 : " ";
 
+            var box = TerminalBox.contents;
+            if (isLast && previewScrollOffset == previewScrollOffsetMax) {
+              box = box.connectedRight;
+            }
+
             lines.add(
-              TerminalBox.contents.formatLine(
+              box.formatLine(
                 widthLong,
                 "$seeMoreOrSpace $bracketLeft$value$bracketRight $name${priceString ?? ""}",
               ),
@@ -287,13 +310,29 @@ class ProductInput<T extends Object?, V extends num> {
         }
       }
 
+      // MARK: Preview
+
       String previewContent(
         String text, {
         bool italic = true,
         bool center = true,
         bool right = false,
       }) {
-        var content = text;
+        final contentSplit = text.split("\n");
+        if (contentSplit.length > 1) {
+          return contentSplit
+              .map(
+                (e) => previewContent(
+                  e,
+                  italic: italic,
+                  center: center,
+                  right: right,
+                ),
+              )
+              .join("\n");
+        }
+
+        var content = contentSplit.first;
         if (italic && content.trim().isNotEmpty) {
           content = AnsiEscape.italic.format(content);
         }
@@ -319,9 +358,33 @@ class ProductInput<T extends Object?, V extends num> {
         );
       }
 
-      final previewPriceTotal = state.entries
-          .map((e) => price.call(e.key, e.value) ?? 0)
-          .fold<double>(0, (a, b) => a + b);
+      var previewHasPrice = state.entries.any((e) => e.key.price != null);
+      final previewNewPriceTotal = state.entries
+          .map(
+            (e) => e.key.price != null
+                ? e.key.price! * e.value
+                : Cash(0, defaultCurrency),
+          )
+          .fold<Cash>(Cash(0, defaultCurrency), (a, b) => a + b);
+      final previewTaxValue = Tax.calculateTax(state);
+      previewHasPrice =
+          previewHasPrice ||
+          previewTaxValue.product.isNotEmpty ||
+          previewTaxValue.total.isNotEmpty;
+      final previewPriceTotal =
+          previewNewPriceTotal +
+          previewTaxValue.product.entries.fold<Cash>(
+            Cash(0, defaultCurrency),
+            (previousValue, element) => previousValue + element.value,
+          ) +
+          previewTaxValue.total.entries.fold<Cash>(
+            Cash(0, defaultCurrency),
+            (previousValue, element) => previousValue + element.value,
+          );
+
+      final previewIncludeSignature = state.entries.any(
+        (e) => e.key.requireSignature,
+      );
 
       final previewBuffer = <String>[
         TerminalBox.contents.voidLeft.formatLine(widthShort),
@@ -339,34 +402,89 @@ class ProductInput<T extends Object?, V extends num> {
         ...Products.instance.brand.formatHeaderLine().map(previewContent),
         previewContent(""),
         ...state.entries.map((e) {
+          final price = e.key.price != null ? e.key.price! * e.value : null;
+
           final text1 =
-              "${NumberFormat.decimalPattern(l10n.locale).format(e.value).padLeft(magnitudeFormatted)}\u00D7 ${display.call(e.key).toUpperCase()}";
-          final text2 = price.call(e.key, e.value) != null
-              ? "  ${NumberFormat.simpleCurrency(locale: l10n.locale, name: config.get("currency", "EUR")).format(price.call(e.key, e.value)!).split("\u00A0").first}"
-              : null;
+              "${NumberFormat.decimalPattern(l10n.locale).format(e.value).padLeft(magnitudeFormatted)}\u00D7 ${e.key.format().toUpperCase()}";
+          final text2 = price != null ? "  ${price.format()}" : null;
 
           final text1MaxLength =
               (widthShort - 4) ~/ 2 - 4 - (text2?.length ?? 0);
+          final preview =
+              text1
+                  .substring(0, math.min(text1.length, text1MaxLength))
+                  .padRight(text1MaxLength) +
+              (text2 ?? "");
+
+          final noteText = e.key.note;
+          final noteTextFormatted = noteText
+              ?.replaceFirst(RegExp(r"^\+"), "")
+              .trim();
+          final notePreview =
+              noteTextFormatted != null && noteTextFormatted.isNotEmpty
+              ? "\n${" " * magnitudeFormatted}  ${noteText!.startsWith("+") ? "+" : "|"} $noteTextFormatted"
+                    .substring(
+                      0,
+                      math.min(
+                        noteTextFormatted.length + magnitudeFormatted + 5,
+                        text1MaxLength,
+                      ),
+                    )
+              : "";
 
           return previewContent(
-            text1
-                    .substring(0, math.min(text1.length, text1MaxLength))
-                    .padRight(text1MaxLength) +
-                (text2 ?? ""),
+            preview + notePreview,
             italic: false,
             center: false,
           );
         }),
-        if (state.entries.isNotEmpty &&
-            (previewPriceTotal > 0 || config.get("totalOnNoPrice", false))) ...[
+        if (previewTaxValue.product.isNotEmpty ||
+            previewTaxValue.total.isNotEmpty) ...[
           previewContent("-" * 7, italic: false, right: true),
-          // previewContent(""),
+          previewContent(
+            previewNewPriceTotal.format(),
+            italic: false,
+            right: true,
+          ),
+          ...previewTaxValue.product.entries.map((e) {
+            final text1 = "${e.key.name} ${e.key.type()}";
+            final text2 = "  + ${e.value.format()}";
+
+            final text1MaxLength = (widthShort - 4) ~/ 2 - 4 - text2.length;
+
+            return previewContent(
+              text1
+                      .substring(0, math.min(text1.length, text1MaxLength))
+                      .padRight(text1MaxLength) +
+                  text2,
+              italic: false,
+              right: true,
+            );
+          }),
+          ...previewTaxValue.total.entries.map((e) {
+            final text1 = "${e.key.name} ${e.key.type()} (${l10n["onTotal"]})";
+            final text2 = "  ${e.value.format()}";
+
+            final text1MaxLength = (widthShort - 4) ~/ 2 - 4 - text2.length;
+
+            return previewContent(
+              text1
+                      .substring(0, math.min(text1.length, text1MaxLength))
+                      .padRight(text1MaxLength) +
+                  text2,
+              italic: false,
+              right: true,
+            );
+          }),
+        ],
+        if (state.entries.isNotEmpty &&
+            (previewHasPrice || config.get("totalOnNoPrice", false))) ...[
+          previewContent("-" * 7, italic: false, right: true),
           previewContent(
             () {
               final text1 =
                   "${l10n["totalIn"]} ${config.get("currency", "EUR")}";
-              final text2 =
-                  "  ${NumberFormat.simpleCurrency(locale: l10n.locale, name: config.get("currency", "EUR")).format(previewPriceTotal).split("\u00A0").first}";
+              final text2 = "  ${previewPriceTotal.format()}";
 
               final text1MaxLength = (widthShort - 4) ~/ 2 - 4 - text2.length;
 
@@ -378,26 +496,45 @@ class ProductInput<T extends Object?, V extends num> {
             italic: false,
             right: true,
           ),
-          // previewContent(
-          //   "${NumberFormat.decimalPattern(l10n.locale).format(state.values.fold(0, (a, b) => (a + b).toInt()))} ${l10n["itemCount"]}",
-          //   italic: false,
-          //   center: false,
-          // ),
+          previewContent(
+            "${NumberFormat.decimalPattern(l10n.locale).format(state.values.fold(0, (a, b) => (a + b).toInt()))} ${l10n["itemCount"]}",
+            italic: false,
+            center: false,
+          ),
         ],
         if (footerAscii != null) ...[
           previewContent(""),
           ...footerAscii!.map(previewContent),
+        ],
+        if (previewIncludeSignature) ...[
+          previewContent(""),
+          previewContent(""),
+          previewContent(""),
+          previewContent("_" * ((widthShort - 4) ~/ 2 - 4)),
+          previewContent(
+            AnsiEscape.italic.format(l10n["signature"]),
+            italic: false,
+            right: true,
+          ),
         ],
         if (Products.instance.brand.footerLine != null) ...[
           previewContent(""),
           ...Products.instance.brand.formatFooterLine()!.map(previewContent),
         ],
         previewContent(""),
-        previewContent("${l10n["serialNumber"]} ${serial.call()}"),
-        if (config.get("issueDateTime", true))
-          previewContent(
-            "${l10n["issue"]} ${issue.call(false) ?? l10n["notAvailable"]}",
-          ),
+        previewContent("${l10n["transactionNumber"]} ${serial.call()}"),
+        ...() {
+          final issue = this.issue.call(false);
+          final issueMidnight = issue != null
+              ? this.issueMidnight.call()
+              : null;
+          return [
+            previewContent("${l10n["start"]} ${issue ?? l10n["notAvailable"]}"),
+            previewContent(
+              "${l10n["issue"]} ${issueMidnight ?? l10n["notAvailable"]}",
+            ),
+          ];
+        }(),
         previewContent(""),
         TerminalBox.contents.voidLeft.formatLine(
           widthShort,
@@ -406,7 +543,8 @@ class ProductInput<T extends Object?, V extends num> {
               .alignText(width: widthShort, alignment: TextAlignment.center),
         ),
         TerminalBox.contents.voidLeft.formatLine(widthShort),
-      ];
+      ].expand((p) => p.split("\n"));
+
       final preview = [
         TerminalBox.topRounded.voidLeft.formatLine(
           widthShort,
@@ -428,12 +566,14 @@ class ProductInput<T extends Object?, V extends num> {
             ? TerminalBox.bottomRounded.voidLeft.formatLine(widthShort)
             : TerminalBox.contents.voidLeft.formatLine(
                 widthShort,
-                ("\u2304 " * ((((widthShort - 4) / 2).round() - 2) ~/ 2))
+                ("\u2193 " * ((((widthShort - 4) / 2).round() - 2) ~/ 2))
                     .trim()
                     .alignText(
                       width: widthShort,
                       alignment: TextAlignment.center,
                     ),
+                null,
+                AnsiEscape.faint,
               ),
       ];
 
@@ -454,13 +594,33 @@ class ProductInput<T extends Object?, V extends num> {
         return;
       }
 
-      for (var i = 0; i < lines.length; i++) {
-        if (lines[i] != lastLines.elementAtOrNull(i) ||
-            preview[i] != lastPreviewLines.elementAtOrNull(i)) {
+      final maxHeight = console.windowHeight - startingAt.row;
+      if (!config.get("terminalBMode", false)) {
+        for (var i = 0; i < math.min(lines.length, maxHeight); i++) {
+          if (lines[i] != lastLines.elementAtOrNull(i) ||
+              preview[i] != lastPreviewLines.elementAtOrNull(i)) {
+            console
+              ..cursorPosition = Coordinate(startingAt.row + i, startingAt.col)
+              ..eraseCursorToEnd()
+              ..write(lines[i] + preview[i]);
+          }
+        }
+      } else {
+        // File(
+        //   "bMode.log",
+        // ).writeAsStringSync("startingAt: $startingAt\n", mode: FileMode.append);
+        for (var i = 0; i < math.min(lines.length, maxHeight); i++) {
           console
             ..cursorPosition = Coordinate(startingAt.row + i, startingAt.col)
             ..eraseCursorToEnd()
-            ..write(lines[i] + preview[i]);
+            ..write(lines[i] + preview[i])
+          // ..cursorPosition = Coordinate(
+          //   startingAt.row + i,
+          //   console.windowWidth - 2,
+          // )
+          // ..write((i + 1).toString().padLeft(2))
+          //
+          ;
         }
       }
       lastLines = lines;
@@ -473,28 +633,28 @@ class ProductInput<T extends Object?, V extends num> {
                 startingAt.col + searchingOffsetX,
               )
             : Coordinate(
-                startingAt.row + pointer + offsetY,
+                startingAt.row + pointer + offsetY - scrollOffset,
                 startingAt.col + 5 + magnitude,
               )
         ..showCursor();
     }
 
+    // MARK: Main Loop
+
     while (true) {
       drawScreen();
       final pressedKey = console.readKey();
-
-      final availableOptions = search != null
-          ? search!.call(searchQuery)
-          : options;
+      final availableOptions = search(searchQuery);
 
       if (pressedKey.isControl) {
         switch (pressedKey.controlChar) {
-          case ControlCharacter.ctrlC when respectCtrlC:
+          case ControlCharacter.ctrlC:
             console.cursorPosition = Coordinate(
               startingAt!.row + availableOptions.length + offsetY,
               startingAt.col,
             );
-            AnsiControl.fullscreenBufferEnd(console);
+            onCtrlC.call();
+            return null;
           case ControlCharacter.enter when !errorAtPointer:
             pointer = -1;
             errorAtPointer = false;
@@ -502,13 +662,9 @@ class ProductInput<T extends Object?, V extends num> {
             currentInput = "";
             drawScreen(isFinal: true);
             console.cursorPosition = Coordinate(
-              startingAt!.row + availableOptions.length + offsetY,
+              startingAt!.row + offsetY,
               startingAt.col,
             );
-            storeLastLines.call((
-              lastLines: lastLines,
-              lastPreviewLines: lastPreviewLines,
-            ));
             return state;
           case ControlCharacter.home:
             pointer = -1;
@@ -517,13 +673,9 @@ class ProductInput<T extends Object?, V extends num> {
             currentInput = "";
             drawScreen(isFinal: true);
             console.cursorPosition = Coordinate(
-              startingAt!.row + availableOptions.length + offsetY,
+              startingAt!.row + offsetY,
               startingAt.col,
             );
-            storeLastLines.call((
-              lastLines: lastLines,
-              lastPreviewLines: lastPreviewLines,
-            ));
             return null;
           case ControlCharacter.arrowUp || ControlCharacter.arrowLeft
               when availableOptions.isNotEmpty:
@@ -532,6 +684,13 @@ class ProductInput<T extends Object?, V extends num> {
               pointer = availableOptions.length - 1;
             } else {
               pointer = (pointer - 1) % availableOptions.length;
+              scrollOffset = math.min(
+                scrollOffsetMax,
+                math.max(
+                  0,
+                  pointer - ((availableOptions.length - scrollOffsetMax) ~/ 2),
+                ),
+              );
               errorAtPointer = false;
             }
 
@@ -546,6 +705,13 @@ class ProductInput<T extends Object?, V extends num> {
               pointer = 0;
             } else {
               pointer = (pointer + 1) % availableOptions.length;
+              scrollOffset = math.min(
+                scrollOffsetMax,
+                math.max(
+                  0,
+                  pointer - ((availableOptions.length - scrollOffsetMax) ~/ 2),
+                ),
+              );
               errorAtPointer = false;
             }
 
@@ -574,7 +740,7 @@ class ProductInput<T extends Object?, V extends num> {
             }
           case ControlCharacter.escape:
             if (!searching) currentInput = previousValue;
-          case ControlCharacter.ctrlF when searchable:
+          case ControlCharacter.ctrlF when true:
             if (searching) {
               searching = false;
               searchQuery = "";
@@ -592,7 +758,7 @@ class ProductInput<T extends Object?, V extends num> {
         }
       } else {
         final char = pressedKey.char;
-        if (RegExp(r"[a-zA-Z]").hasMatch(char) && searchable) {
+        if (RegExp(r"[a-zA-Z]").hasMatch(char) && true) {
           searching = true;
           searchQuery += char.toLowerCase();
         } else {
@@ -608,10 +774,6 @@ class ProductInput<T extends Object?, V extends num> {
               RegExp(r"[1-9]").hasMatch(char)) {
             if (currentInput.length < 24) currentInput += char;
             issue.call(true);
-          } else if (char == "." &&
-              !currentInput.contains(".") &&
-              V == double) {
-            currentInput += char;
           }
           searching = false;
           storeCurrentInputIfValid();

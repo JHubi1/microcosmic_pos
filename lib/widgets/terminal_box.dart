@@ -27,6 +27,7 @@ class TerminalBox {
       "\u256D" => "\u252C",
       "\u2570" => "\u2534",
       "\u251C" => "\u253C",
+      "\u2502" => "\u2524",
       _ => _start,
     },
     _middle,
@@ -37,13 +38,19 @@ class TerminalBox {
         "\u256E" => "\u252C",
         "\u256F" => "\u2534",
         "\u2524" => "\u253C",
+        "\u2502" => "\u251C",
         _ => _end,
       });
 
   TerminalBox get voidLeft => TerminalBox._(_middle, _middle, _end);
   TerminalBox get voidRight => TerminalBox._(_start, _middle, _middle);
 
-  String formatLine(int width, [String? content, AnsiEscape? style]) {
+  String formatLine(
+    int width, [
+    String? content,
+    AnsiEscape? boxStyle,
+    AnsiEscape? contentStyle,
+  ]) {
     var text = (content ?? "").replaceAll("\n", " ");
     final ansiWidth =
         text.length - text.replaceAll(AnsiEscape.regex, "").length;
@@ -56,12 +63,16 @@ class TerminalBox {
       padded = _middle * (width - 2);
     }
 
+    if (contentStyle != null) {
+      padded = contentStyle.format(padded);
+    }
+
     var start = _start;
     var end = _end;
-    if (style != null) {
-      start = style.format(start);
-      if (_middle.trim().isNotEmpty) padded = style.format(padded);
-      end = style.format(end);
+    if (boxStyle != null) {
+      start = boxStyle.format(start);
+      if (_middle.trim().isNotEmpty) padded = boxStyle.format(padded);
+      end = boxStyle.format(end);
     }
 
     return "$start$padded$end";

@@ -82,6 +82,54 @@
             },
             "additionalProperties": false
         },
+        "taxDefault": {
+            "description": "The default taxes to be applied to products that do not have a specific tax assigned.",
+            "anyOf": [
+                {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "type": "string"
+                }
+            ]
+        },
+        "tax": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the tax, e.g. 'VAT' or 'Sales Tax'."
+                    },
+                    "rate": {
+                        "type": "number",
+                        "description": "The tax rate as a percentage, e.g. 19 for 19%."
+                    },
+                    "fixed": {
+                        "type": "number",
+                        "description": "A fixed amount to be added to the tax, e.g. 0.50 for an additional 50 cents."
+                    },
+                    "apply": {
+                        "type": "string",
+                        "enum": [
+                            "product",
+                            "total"
+                        ],
+                        "description": "Determines whether the tax is applied to individual products then added up or to the total amount directly.",
+                        "default": "product"
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "name"
+                ]
+            }
+        },
         "products": {
             "type": "array",
             "uniqueItems": true,
@@ -100,9 +148,36 @@
                                 "type": "string",
                                 "description": "A friendly display name that is also shown on the receipt.\nIf not provided, the `id` will be formatted to a more human-readable form and used as the name: `waffles_with_ice_cream` -> `Waffles With Ice Cream`."
                             },
+                            "note": {
+                                "type": "string",
+                                "description": "A note shown below the product title in the receipt. This should be short and direct."
+                            },
                             "price": {
                                 "type": "number",
-                                "description": "The price that is used for this product. If negative, the product acts as a discount. If not provided, the product is added to the receipt without a price and ignored during calculation."
+                                "description": "The net price that is used for this product. If negative, the product acts as a discount. If not provided, the product is added to the receipt without a price and ignored during calculation."
+                            },
+                            "tax": {
+                                "description": "The taxes to be applied to this product. If not provided, the default tax will be used. Provide an empty array to apply no tax to this product, even if a default tax is set.",
+                                "anyOf": [
+                                    {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    {
+                                        "type": "string"
+                                    }
+                                ]
+                            },
+                            "searchHint": {
+                                "type": "string",
+                                "description": "A string taken into consideration in the search function. This can be used to add synonyms, alternative names or search categories for the product. Multiple values may be separated by commas, e.g. `waffle, ice cream, dessert`."
+                            },
+                            "requireSignature": {
+                                "type": "boolean",
+                                "description": "If true and this product is added, a signature field is added to the receipt. This can be used to sign by the customer or the operator.",
+                                "default": false
                             }
                         },
                         "additionalProperties": false,
